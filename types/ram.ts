@@ -174,7 +174,7 @@ export interface ProcessPagesResponse {
   pages: ProcessPageEntry[];
   error?: string | null;
 }
-
+//Reservation interfaces begin ------------------------------------------------------------here
 export interface ReserveRequest {
   application: string;
   sizeBytes?: number;

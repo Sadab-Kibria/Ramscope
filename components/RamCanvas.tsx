@@ -214,7 +214,7 @@ export const RamCanvas: React.FC<RamCanvasProps> = ({
   const handleZoomIn = () => {
     const currentRatio = Math.max(1, Math.round(maxPfnSpan / Math.max(1, currentCount)));
     const baseZoom = Math.max(zoomLevel, currentRatio);
-    const nextZoom = Math.min(baseZoom * 4, 1024);
+    const nextZoom = Math.min(baseZoom * 2, 1024);
     setZoomLevel(nextZoom);
     const newCount = Math.max(64, Math.floor(maxPfnSpan / nextZoom));
     const centerPfn = selectedBlock
@@ -227,7 +227,7 @@ export const RamCanvas: React.FC<RamCanvasProps> = ({
   const handleZoomOut = () => {
     const currentRatio = Math.max(1, Math.round(maxPfnSpan / Math.max(1, currentCount)));
     const baseZoom = Math.max(zoomLevel, currentRatio);
-    const nextZoom = Math.max(1, Math.floor(baseZoom / 4));
+    const nextZoom = Math.max(1, Math.floor(baseZoom / 2));
     setZoomLevel(nextZoom);
     const newCount = Math.min(maxPfnSpan, Math.floor(maxPfnSpan / nextZoom));
     const centerPfn = Math.floor((currentStart + currentEnd) / 2);
@@ -329,6 +329,7 @@ export const RamCanvas: React.FC<RamCanvasProps> = ({
               <option value={256}>256 Blocks</option>
               <option value={512}>512 Blocks</option>
               <option value={1024}>1024 Blocks</option>
+
             </select>
           )}
 

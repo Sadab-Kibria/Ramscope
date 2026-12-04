@@ -86,6 +86,7 @@ MODULE_VERSION("1.2.0");
                                    blocks that sit right next to each other          */
 
 /*
+ * GFP means Get Free Pages
  * Allocation flags used for every reserved block:
  *   GFP_KERNEL     normal kernel allocation (may sleep, may drop file cache)
  *   __GFP_NORETRY  give up quickly instead of fighting for memory; this also
@@ -97,6 +98,37 @@ MODULE_VERSION("1.2.0");
 
 /* Turn a KPF bit number into a bit mask, e.g. KPF(KPF_SLAB) = 1 << 7 */
 #define KPF(bit) (1ULL << (bit))
+/*
+ * KPF = Kernel Page Flags (<linux/kernel-page-flags.h>)
+ * Job: Packs up to 64 Yes/No properties of ONE 4 KB physical page into a single
+ *      64-bit integer (flags) using the EXACT same bit positions as /proc/kpageflags,
+ *      so Python's kpageflags.py can decode flags from BOTH /dev/ramscope and /proc!
+ *
+ * Macro: #define KPF(bit) (1ULL << (bit))  // turns bit number -> 64-bit mask
+ *
+ * --- Most Important KPF Bits Used in RAMScope ---
+ *  Bit  0  KPF_LOCKED        : Page is locked during disk I/O
+ *  Bit  2  KPF_REFERENCED    : Accessed recently by CPU
+ *  Bit  3  KPF_UPTODATE      : Data in RAM is valid & up to date
+ *  Bit  4  KPF_DIRTY         : Modified in RAM; must be written back to disk
+ *  Bit  5  KPF_LRU           : On Linux's Least-Recently-Used reclaim list  [Used]
+ *  Bit  6  KPF_ACTIVE        : Frequently used ("hot") page
+ *  Bit  7  KPF_SLAB          : Kernel Slab allocator (kmalloc objects)      [Kernel - Amber]
+ *  Bit  8  KPF_WRITEBACK     : Currently being flushed to SSD/HDD
+ *  Bit  9  KPF_RECLAIM       : About to be reclaimed/freed by Linux
+ *  Bit 10  KPF_BUDDY         : Free page in Linux's Buddy Allocator         [Free - Green]
+ *  Bit 11  KPF_MMAP          : Mapped into >=1 user process page table      [Used - Blue]
+ *  Bit 12  KPF_ANON          : Anonymous memory (process heap / stack)      [Used - Blue]
+ *  Bit 13  KPF_SWAPCACHE     : Copy also exists in disk swap space
+ *  Bit 14  KPF_SWAPBACKED    : Can be moved to swap when RAM gets full
+ *  Bit 15  KPF_COMPOUND_HEAD : First 4 KB frame of a compound/huge page
+ *  Bit 16  KPF_COMPOUND_TAIL : Follow-up 4 KB frames of a compound page
+ *  Bit 17  KPF_HUGE          : HugePage (e.g., 2 MB)                        [Used - Blue]
+ *  Bit 18  KPF_UNEVICTABLE   : Pinned in RAM (cannot be swapped out)
+ *  Bit 20  KPF_NOPAGE        : Hardware hole / offline / not real RAM       [Invalid - Slate]
+ *  Bit 26  KPF_PGTABLE       : Kernel page-table page                       [Kernel - Amber]
+ *  Bit 32  KPF_RESERVED      : BIOS / firmware / kernel boot image          [Reserved - Slate]
+ */
 
 /* One unbroken block of physical pages that we got from Linux */
 struct ramscope_chunk {
@@ -419,7 +451,7 @@ static int keep_group(struct ramscope_region *r, struct ramscope_chunk *group,
     struct ramscope_chunk *list;
     unsigned long have = 0, extra, i, n = 0;
 
-    list = kvmalloc_array(count, sizeof(*list), GFP_KERNEL);
+    list = kvmalloc_array(count, sizeof(*list), GFP_KERNEL);// allocates permanent heap array 
     if (!list) {
         free_chunks(group, count);
         return -ENOMEM;

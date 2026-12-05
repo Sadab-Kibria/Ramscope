@@ -73,10 +73,11 @@ fi
 node -v && npm -v
 ```
 
-#### Step 2: Clone the Repository (`allocation` Branch)
+#### Step 2: Clone the Repository & Switch to `allocation` Branch
 ```bash
-git clone -b allocation https://github.com/Sadab-Kibria/Ramscope.git ~/Ramscope
+git clone https://github.com/Sadab-Kibria/Ramscope.git ~/Ramscope
 cd ~/Ramscope
+git checkout allocation
 ```
 
 #### Step 3: Compile, Load & Test the Custom Kernel Module (`ramscope.ko`)

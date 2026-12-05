@@ -5,7 +5,7 @@ This guide explains **step-by-step from A to Z** how to build, load, and run the
 - **Section 0:** Mandatory System Modes, BIOS Settings & Linux Permissions (What to turn **ON** and what to turn **OFF** first).
 - **Scenario 1:** **Native / Dual-Boot Linux** (Running directly on real hardware — *First-Time Setup* + *Everyday Run*).
 - **Scenario 2:** **Windows + VirtualBox Ubuntu VM** (Using Shared Folder or Git — *First-Time Setup* + *1-Second Update & Everyday Run*).
-- **Scenario 3:** **Windows + WSL2 (Ubuntu)** (Building custom WSL2 kernel headers so `ramscope.ko` loads cleanly — *First-Time Setup* + *Everyday Run*).
+- **Scenario 3:** **Windows + WSL2 (Ubuntu)** (Building matching WSL2 kernel & headers so `ramscope.ko` loads cleanly — *First-Time Setup* + *Everyday Run*).
 - **Section 4:** Stopping Everything Safely & Common Troubleshooting Fixes.
 
 ---
@@ -21,9 +21,9 @@ Because RAMScope loads a custom **Linux Kernel Module (`ramscope.ko`)** into Ker
      ```bash
      mokutil --sb-state
      ```
-     If it says `SecureBoot disabled`, you are ready.
+     If it prints `SecureBoot disabled` (or `EFI variables are not supported`), you are ready.
    - **How to turn it OFF:**
-     1. *(Dual-boot Windows users only)*: If Windows **BitLocker** is enabled, pause/suspend BitLocker in Windows first so Windows doesn't ask for a recovery key.
+     1. *(Dual-boot Windows users only)*: If Windows **BitLocker** is enabled, pause/suspend BitLocker in Windows first so Windows does not ask for a recovery key.
      2. Restart your PC and press your BIOS/UEFI key (`F2`, `F10`, `F12`, `Del`, or `Esc`).
      3. Open the **Security** or **Boot** tab → set **Secure Boot = Disabled** → **Save & Exit**.
    - *(Note for VirtualBox users: Secure Boot is already OFF by default unless you manually checked "Enable Secure Boot" under VM → Settings → System → Motherboard).*
@@ -43,11 +43,12 @@ Because RAMScope loads a custom **Linux Kernel Module (`ramscope.ko`)** into Ker
 3. **Character Device Permission (`/dev/ramscope` = `0666`) → Automatic**
    - When `ramscope.ko` loads, it automatically creates `/dev/ramscope` with read+write permissions (`crw-rw-rw-`) so `ioctl()` reserve/release commands work cleanly.
 4. **VirtualBox Shared Folder Permission (`vboxsf` group) → Scenario 2 Only**
-   - If you share your Windows folder into VirtualBox (`/media/sf_Ramscope`), your Ubuntu user must be added to the `vboxsf` group once:
+   - If you share your Windows folder into VirtualBox (`/media/sf_Ramscope`), VirtualBox Guest Additions must be installed and your Ubuntu user must be added to the `vboxsf` group once:
      ```bash
+     sudo apt update && sudo apt install -y virtualbox-guest-utils
      sudo usermod -aG vboxsf $USER
      ```
-     *(Log out and log back into Ubuntu once after running this command).*
+     *(Log out and log back into Ubuntu — or reboot the VM once — after running this command).*
 
 ---
 
@@ -59,24 +60,23 @@ Running on native or dual-boot Ubuntu (22.04 / 24.04+) inspects and locks **100%
 
 #### Step 1: Verify Secure Boot Is Off & Install System Tools
 ```bash
-# 1. Check Secure Boot (should say "SecureBoot disabled" or "EFI variables are not supported")
+# 1. Install build tools, matching kernel headers, Python venv, and check Secure Boot
 sudo apt update
 sudo apt install -y mokutil git build-essential linux-headers-$(uname -r) python3-venv python3-pip curl
 mokutil --sb-state || true
 
-# 2. Install Node.js 20 LTS (Next.js 16 requires Node >= 20.9)
-node -v 2>/dev/null || true
-# Run the next 2 lines if node is missing or below v20.9:
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt install -y nodejs
+# 2. Ensure Node.js >= 20.9 is installed (required by Next.js 16)
+if ! command -v node >/dev/null || [ "$(node -v | cut -d. -f1 | tr -d 'v')" -lt 20 ]; then
+  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+  sudo apt install -y nodejs
+fi
 node -v && npm -v
 ```
 
-#### Step 2: Clone the Project & Switch to `allocation` Branch
+#### Step 2: Clone the Repository (`allocation` Branch)
 ```bash
-git clone <YOUR_GITHUB_REPO_URL> ~/Ramscope
+git clone -b allocation https://github.com/Sadab-Kibria/Ramscope.git ~/Ramscope
 cd ~/Ramscope
-git switch allocation
 ```
 
 #### Step 3: Compile, Load & Test the Custom Kernel Module (`ramscope.ko`)
@@ -115,14 +115,14 @@ npm install
 - **Terminal 1 (Backend — must use `sudo`):**
   ```bash
   cd ~/Ramscope/backend
-  sudo ~/Ramscope/backend/venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+  sudo "$HOME/Ramscope/backend/venv/bin/python" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
   ```
 - **Terminal 2 (Frontend):**
   ```bash
   cd ~/Ramscope
   npm run dev
   ```
-- Open **`http://localhost:3000`** in your browser. Verify the top-right badge says **`/dev/ramscope Active`** and **`Elevated Access (Root)`**.
+- Open **`http://localhost:3000`** in your browser. Verify the top-right badges say **`/dev/ramscope Active`** and **`Elevated Access (Root)`**.
 
 ---
 
@@ -135,22 +135,23 @@ Because `insmod` resets on reboot, just load `ramscope.ko` and start the two ser
 ```bash
 # 1. Load kernel module
 sudo insmod ~/Ramscope/kernel/ramscope.ko
+ls -l /dev/ramscope
 
 # 2. Terminal 1 — Backend
 cd ~/Ramscope/backend
-sudo ~/Ramscope/backend/venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+sudo "$HOME/Ramscope/backend/venv/bin/python" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
 # 3. Terminal 2 — Frontend
 cd ~/Ramscope
 npm run dev
 ```
 
-#### After Pulling New Code (`git pull origin allocation`)
+#### After Pulling New Code (`cd ~/Ramscope && git pull origin allocation`)
 - **If only Python/Frontend files changed:** Nothing extra needed — just start as above.
 - **If `kernel/` files changed (or Ubuntu updated its Linux kernel version after `apt upgrade`):**
   ```bash
   cd ~/Ramscope/kernel
-  sudo apt install -y linux-headers-$(uname -r)   # only needed if Ubuntu upgraded its kernel
+  sudo apt install -y linux-headers-$(uname -r)   # ensures headers match if Ubuntu upgraded kernel
   make clean && make && make test
   sudo rmmod ramscope 2>/dev/null || true
   sudo insmod ramscope.ko
@@ -160,28 +161,33 @@ npm run dev
 
 ## Scenario 2: Windows + VirtualBox Linux VM (Recommended for Windows PCs)
 
-In this setup, Ubuntu runs inside **Oracle VirtualBox** on Windows (give the VM at least **4 GB RAM**, **2+ CPU cores**, and **35 GB+ disk**).
-Suppose you shared your Windows project folder in VirtualBox as **`sf_Ramscope`** (Auto-mount enabled → appears at `/media/sf_Ramscope`), and you have **not** created `~/Ramscope` inside Ubuntu yet.
+In this setup, Ubuntu (22.04 / 24.04+) runs inside **Oracle VirtualBox** on Windows (give the VM at least **4 GB RAM**, **2+ CPU cores**, and **35 GB+ disk**).
+Suppose you shared your Windows `Ramscope` project folder in VirtualBox Settings → Shared Folders as **`sf_Ramscope`** (with **Auto-mount** checked → mounts at `/media/sf_Ramscope`), and you have **not** created `~/Ramscope` inside Ubuntu yet.
 
 ### Part 2A — First-Time Setup (Do This Only Once)
 
-#### Step 1: Enable Shared Folder Permission (One-Time)
+#### Step 1: Enable Shared Folder Access (One-Time)
 ```bash
 ls /media/sf_Ramscope
 ```
-If you see **`Permission denied`**, grant your user access to VirtualBox shared folders, then **log out and log back in** (or reboot the VM once):
-```bash
-sudo usermod -aG vboxsf $USER
-```
+- If `/media/sf_Ramscope` does not exist yet or says **`Permission denied`**, install Guest Additions support, add your user to `vboxsf`, and **reboot the VM once**:
+  ```bash
+  sudo apt update
+  sudo apt install -y virtualbox-guest-utils
+  sudo usermod -aG vboxsf $USER
+  sudo reboot
+  ```
 
 #### Step 2: Install Required Ubuntu Packages & Node.js 20+ (One-Time)
 ```bash
 sudo apt update
-sudo apt install -y build-essential linux-headers-$(uname -r) python3-venv python3-pip rsync curl
+sudo apt install -y git build-essential linux-headers-$(uname -r) python3-venv python3-pip rsync curl
 
-# Install Node.js 20 LTS if node is missing or older than v20.9
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt install -y nodejs
+# Ensure Node.js >= 20.9 is installed (required by Next.js 16)
+if ! command -v node >/dev/null || [ "$(node -v | cut -d. -f1 | tr -d 'v')" -lt 20 ]; then
+  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+  sudo apt install -y nodejs
+fi
 node -v && npm -v
 ```
 
@@ -199,7 +205,7 @@ rsync -av \
   --exclude '__pycache__' \
   /media/sf_Ramscope/ ~/Ramscope/
 ```
-*(Alternative: If you prefer Git instead of a Shared Folder inside the VM, just run `git clone <REPO_URL> ~/Ramscope && cd ~/Ramscope && git switch allocation`).*
+*(Alternative without Shared Folder: you can also clone directly inside the VM via `git clone -b allocation https://github.com/Sadab-Kibria/Ramscope.git ~/Ramscope`).*
 
 #### Step 4: Create a 1-Second Sync Helper Script (One-Time)
 Create `~/sync.sh` once so future edits on Windows copy over in under 1 second without touching `venv` or `node_modules`:
@@ -260,7 +266,7 @@ npm install
 - **Terminal 1 (Backend):**
   ```bash
   cd ~/Ramscope/backend
-  sudo ~/Ramscope/backend/venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+  sudo "$HOME/Ramscope/backend/venv/bin/python" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
   ```
 - **Terminal 2 (Frontend):**
   ```bash
@@ -284,7 +290,7 @@ ls -l /dev/ramscope
 
 # Terminal 1 — Backend
 cd ~/Ramscope/backend
-sudo ~/Ramscope/backend/venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+sudo "$HOME/Ramscope/backend/venv/bin/python" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
 # Terminal 2 — Frontend
 cd ~/Ramscope
@@ -312,7 +318,7 @@ sudo insmod ramscope.ko
 
 > **Why WSL2 Needs One Extra First-Time Step:**
 > By default, Microsoft ships WSL2 with a prebuilt Linux kernel (`*-microsoft-standard-WSL2`) that does **not** include the full `/lib/modules/$(uname -r)/build` kernel build tree needed to compile `.ko` modules (`CONFIG_MODVERSIONS=y` requires matching kernel build symbols).
-> To make our mandatory **`ramscope.ko` kernel module** compile and load inside WSL2, you build Microsoft's matching WSL2 kernel once and point `.wslconfig` to it. After that one-time setup, WSL2 works just like native Linux — and you can even run the Next.js UI directly in your Windows browser!
+> To make our mandatory **`ramscope.ko` kernel module** compile and load inside WSL2, you build Microsoft's matching WSL2 kernel once and point `.wslconfig` to it. After that one-time setup, WSL2 loads `ramscope.ko` cleanly — and you can open `http://localhost:3000` directly in your Windows browser!
 
 ### Part 3A — First-Time Setup (Do This Only Once)
 
@@ -321,25 +327,28 @@ In **Windows PowerShell (Run as Administrator)**:
 ```powershell
 wsl --install -d Ubuntu-24.04
 ```
-Restart Windows if prompted, then open the **Ubuntu** terminal.
+Restart Windows if prompted, then open the **Ubuntu** terminal and create your Linux username/password.
 
 #### Step 2: Install Build Tools, Kernel Build Dependencies & Node.js 20+ in WSL2
 Inside your **WSL2 Ubuntu** terminal:
 ```bash
 sudo apt update
 sudo apt install -y git build-essential flex bison libssl-dev libelf-dev bc dwarves \
-  python3-venv python3-pip rsync curl pahole
+  zstd xz-utils python3-venv python3-pip rsync curl
 
-# Install Node.js 20 LTS if node < v20.9
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt install -y nodejs
+# Ensure Node.js >= 20.9 is installed (required by Next.js 16)
+if ! command -v node >/dev/null || [ "$(node -v | cut -d. -f1 | tr -d 'v')" -lt 20 ]; then
+  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+  sudo apt install -y nodejs
+fi
+node -v && npm -v
 ```
 
 #### Step 3: Build Matching WSL2 Kernel & Headers (One-Time, Takes ~5–10 Minutes)
 This prepares the exact kernel + `Module.symvers` so `ramscope.ko` compiles and loads with `insmod` inside WSL2:
 
 ```bash
-# 1. Check your WSL2 kernel version number (e.g., 6.6.87.2)
+# 1. Detect your running WSL2 kernel base version
 KVER=$(uname -r | cut -d- -f1)
 echo "WSL2 kernel base version: $KVER"
 
@@ -355,35 +364,41 @@ make olddefconfig
 make -j$(nproc)
 sudo make modules_install
 
-# 4. Copy the built kernel image to Windows C:\wsl-kernel\bzImage
+# 4. Copy the built kernel image to C:\Users\<WindowsUser>\wsl-kernel\bzImage
 WIN_USER=$(cmd.exe /c "echo %USERNAME%" 2>/dev/null | tr -d '\r')
-mkdir -p /mnt/c/Users/$WIN_USER/wsl-kernel
-cp arch/x86/boot/bzImage /mnt/c/Users/$WIN_USER/wsl-kernel/bzImage
+mkdir -p "/mnt/c/Users/$WIN_USER/wsl-kernel"
+cp arch/x86/boot/bzImage "/mnt/c/Users/$WIN_USER/wsl-kernel/bzImage"
 ```
 
-Now configure Windows WSL2 to boot that exact kernel — run this in **Windows PowerShell**:
+Now configure Windows WSL2 to boot that exact kernel — run this in **Windows PowerShell** *(uses `-Encoding Ascii` so no UTF-8 BOM breaks `.wslconfig`)*:
 ```powershell
 @"
 [wsl2]
 kernel=C:\\Users\\$env:USERNAME\\wsl-kernel\\bzImage
-"@ | Set-Content -Path "$env:USERPROFILE\.wslconfig" -Encoding UTF8
+"@ | Set-Content -Path "$env:USERPROFILE\.wslconfig" -Encoding Ascii
 
 wsl --shutdown
 ```
 Re-open your **WSL2 Ubuntu** terminal and link the build directory once:
 ```bash
-sudo mkdir -p /lib/modules/$(uname -r)
-sudo ln -sfn ~/WSL2-Linux-Kernel /lib/modules/$(uname -r)/build
+sudo mkdir -p "/lib/modules/$(uname -r)"
+sudo ln -sfn "$HOME/WSL2-Linux-Kernel" "/lib/modules/$(uname -r)/build"
 ```
 
-#### Step 4: Copy Project into WSL2 Home Directory (`~/Ramscope`)
-*(Assuming your project on Windows is at `D:\1_3_2_projects\3200\Ramscope` — adjust `/mnt/d/...` to match your Windows path, or `git clone` directly into `~/Ramscope`)*:
-```bash
-mkdir -p ~/Ramscope
-rsync -av \
-  --exclude 'venv' --exclude '.venv' --exclude 'node_modules' --exclude '.next' --exclude '__pycache__' \
-  /mnt/d/1_3_2_projects/3200/Ramscope/ ~/Ramscope/
-```
+#### Step 4: Get the Project Inside WSL2 (`~/Ramscope`)
+Choose **Option A (GitHub clone — works on any PC)** or **Option B (Copy from local Windows folder)**:
+
+- **Option A — Clone from GitHub (Recommended):**
+  ```bash
+  git clone -b allocation https://github.com/Sadab-Kibria/Ramscope.git ~/Ramscope
+  ```
+- **Option B — Copy from a local Windows drive (replace `/mnt/d/...` with your folder path):**
+  ```bash
+  mkdir -p ~/Ramscope
+  rsync -av \
+    --exclude 'venv' --exclude '.venv' --exclude 'node_modules' --exclude '.next' --exclude '__pycache__' \
+    /mnt/d/1_3_2_projects/3200/Ramscope/ ~/Ramscope/
+  ```
 
 #### Step 5: Compile & Load `ramscope.ko` Inside WSL2
 ```bash
@@ -400,27 +415,27 @@ sudo ./test_ioctl
 cat /dev/ramscope
 ```
 
-#### Step 6: Install Backend & Frontend Packages (One-Time)
+#### Step 6: Install Backend & Frontend Packages in WSL2 (One-Time)
 ```bash
-# Backend venv inside WSL2
+# Backend venv
 cd ~/Ramscope/backend
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 deactivate
 
-# Frontend (can run inside WSL2 OR directly in Windows PowerShell!)
+# Frontend node_modules
 cd ~/Ramscope
 npm install
 ```
 
-#### Step 7: Start Backend & Frontend
-- **WSL2 Terminal 1 (Backend — must run inside WSL2 with `sudo`):**
+#### Step 7: Start Backend & Frontend (2 WSL2 Ubuntu Terminals)
+- **WSL2 Ubuntu Terminal 1 (Backend — must use `sudo`):**
   ```bash
   cd ~/Ramscope/backend
-  sudo ~/Ramscope/backend/venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+  sudo "$HOME/Ramscope/backend/venv/bin/python" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
   ```
-- **WSL2 Terminal 2 (or Windows PowerShell) — Frontend:**
+- **WSL2 Ubuntu Terminal 2 (Frontend):**
   ```bash
   cd ~/Ramscope
   npm run dev
@@ -434,30 +449,31 @@ npm install
 Your custom WSL2 kernel, `~/Ramscope/backend/venv`, `~/Ramscope/node_modules`, and `ramscope.ko` remain ready permanently.
 
 #### 1. Everyday Start (After Restarting Windows or `wsl --shutdown`)
-Open WSL2 Ubuntu:
+Open **WSL2 Ubuntu**:
 ```bash
 # 1. Load kernel module
 sudo insmod ~/Ramscope/kernel/ramscope.ko
 ls -l /dev/ramscope
 
-# 2. WSL2 Terminal 1 — Backend
+# 2. WSL2 Ubuntu Terminal 1 — Backend
 cd ~/Ramscope/backend
-sudo ~/Ramscope/backend/venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+sudo "$HOME/Ramscope/backend/venv/bin/python" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
-# 3. WSL2 Terminal 2 (or Windows PowerShell) — Frontend
+# 3. WSL2 Ubuntu Terminal 2 — Frontend
 cd ~/Ramscope
 npm run dev
 ```
 
-#### 2. Fast Sync After Editing Code on Windows (`D:\...`)
-Run in WSL2 (no package downloads needed):
-```bash
-rsync -av \
-  --exclude 'venv' --exclude '.venv' --exclude 'node_modules' --exclude '.next' --exclude '__pycache__' \
-  --exclude 'kernel/*.o' --exclude 'kernel/*.ko' --exclude 'kernel/*.mod*' --exclude 'kernel/test_ioctl' \
-  /mnt/d/1_3_2_projects/3200/Ramscope/ ~/Ramscope/
-```
-*(If you edited files inside `kernel/`, also run `cd ~/Ramscope/kernel && make && sudo rmmod ramscope 2>/dev/null; sudo insmod ramscope.ko`).*
+#### 2. Fast Update Without Re-Downloading Packages
+- **If cloned via Git:** `cd ~/Ramscope && git pull origin allocation`
+- **If syncing from a Windows folder (`/mnt/d/...`):**
+  ```bash
+  rsync -av \
+    --exclude 'venv' --exclude '.venv' --exclude 'node_modules' --exclude '.next' --exclude '__pycache__' \
+    --exclude 'kernel/*.o' --exclude 'kernel/*.ko' --exclude 'kernel/*.mod*' --exclude 'kernel/test_ioctl' \
+    /mnt/d/1_3_2_projects/3200/Ramscope/ ~/Ramscope/
+  ```
+*(If `kernel/` files changed, also run `cd ~/Ramscope/kernel && make && sudo rmmod ramscope 2>/dev/null; sudo insmod ramscope.ko`).*
 
 ---
 
@@ -477,7 +493,7 @@ rsync -av \
 | `insmod: ERROR: could not insert module ramscope.ko: Key was rejected by service` or `Operation not permitted` | **UEFI Secure Boot is ON** | Disable **Secure Boot** in BIOS/UEFI (Section 0-A). |
 | `insmod: ERROR: could not insert module ramscope.ko: File exists` | `ramscope.ko` is already loaded | Either leave it running, or reload with `sudo rmmod ramscope && sudo insmod ramscope.ko`. |
 | `insmod: ERROR: Invalid module format` | Linux updated its kernel version since you last compiled `ramscope.ko` | Run `sudo apt install -y linux-headers-$(uname -r)` then `cd ~/Ramscope/kernel && make clean && make && sudo insmod ramscope.ko`. |
-| `ls: cannot open directory '/media/sf_Ramscope': Permission denied` | User not in `vboxsf` group (VirtualBox) | Run `sudo usermod -aG vboxsf $USER`, then **log out and log back in**. |
+| `ls: cannot open directory '/media/sf_Ramscope': Permission denied` | User not in `vboxsf` group or Guest Additions missing (VirtualBox) | Run `sudo apt install -y virtualbox-guest-utils && sudo usermod -aG vboxsf $USER`, then **reboot the VM**. |
 | `Node.js version >=20.9.0 is required` | Default Ubuntu `apt` installed Node 18 | Install Node 20 LTS: `curl -fsSL https://deb.nodesource.com/setup_20.x \| sudo -E bash - && sudo apt install -y nodejs`. |
-| UI badge shows `Standard User Access` instead of `Elevated Access (Root)` | Backend was started without `sudo` | Stop backend and start with `sudo ~/Ramscope/backend/venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`. |
+| UI badge shows `Standard User Access` instead of `Elevated Access (Root)` | Backend was started without `sudo` | Stop backend and start with `sudo "$HOME/Ramscope/backend/venv/bin/python" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`. |
 | First click on large reservation (e.g., `256 MB`) says not enough free RAM, second click succeeds | Linux's `kswapd` woke up on Click #1 to reclaim Page Cache | Normal Linux behavior — Click #1 wakes `kswapd` + `kcompactd` to free/compact Page Cache, and Click #2 locks the freed blocks immediately. |

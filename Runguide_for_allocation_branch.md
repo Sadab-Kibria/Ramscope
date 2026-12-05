@@ -74,7 +74,7 @@ node -v && npm -v
 
 #### Step 2: Clone the Project & Switch to `allocation` Branch
 ```bash
-git clone <YOUR_GITHUB_REPO_URL> ~/Ramscope
+git clone https://github.com/Sadab-Kibria/Ramscope.git ~/Ramscope
 cd ~/Ramscope
 git switch allocation
 ```

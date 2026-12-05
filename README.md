@@ -4,7 +4,7 @@ RAMScope is a **three-layer Linux physical-memory inspection, visualization, and
 
 > **Detailed Project Docs:**
 > - [**System Architecture & Data Flows (`Architecture.md`)**](./Architecture.md)
-> - [**Complete Setup & Run Guide — Native Linux, VirtualBox VM & WSL2 (`Runguide_for_allocation_branch.md`)**](./Runguide_for_allocation_branch.md)
+> - [**Complete Setup & Run Guide — Native Linux & VirtualBox VM (`Runguide_for_allocation_branch.md`)**](./Runguide_for_allocation_branch.md)
 
 ---
 
@@ -60,7 +60,7 @@ RAMScope Kernel Module (C)                               Linux /proc Subsystems
 
 ## Quick Start (Linux)
 
-> For full step-by-step instructions across **Native/Dual-Boot Linux**, **Windows + VirtualBox VM (`sf_Ramscope`)**, and **Windows + WSL2** (including BIOS Secure Boot & permissions), see **[`Runguide_for_allocation_branch.md`](./Runguide_for_allocation_branch.md)**.
+> For full step-by-step instructions across **Native/Dual-Boot Linux** and **Windows + VirtualBox VM (`sf_Ramscope`)** (including BIOS Secure Boot & permissions), see **[`Runguide_for_allocation_branch.md`](./Runguide_for_allocation_branch.md)**.
 
 ### 1. Build, Load & Verify the Kernel Module
 *(On native/dual-boot Linux, ensure **UEFI Secure Boot** is disabled in BIOS first so `insmod` is permitted).*

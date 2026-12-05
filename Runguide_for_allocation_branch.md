@@ -1,12 +1,14 @@
 # RAMScope (`allocation` Branch) — Complete Setup & Run Guide
 
-This guide explains **step-by-step from A to Z** how to build, load, and run the **full RAMScope system — including the mandatory custom Linux kernel module (`ramscope.ko`)** — across every major setup:
+This guide explains **step-by-step from A to Z** how to build, load, and run the **full RAMScope system — including the mandatory custom Linux kernel module (`ramscope.ko`)** — on the two supported environments:
 
 - **Section 0:** Mandatory System Modes, BIOS Settings & Linux Permissions (What to turn **ON** and what to turn **OFF** first).
 - **Scenario 1:** **Native / Dual-Boot Linux** (Running directly on real hardware — *First-Time Setup* + *Everyday Run*).
 - **Scenario 2:** **Windows + VirtualBox Ubuntu VM** (Using Shared Folder or Git — *First-Time Setup* + *1-Second Update & Everyday Run*).
-- **Scenario 3:** **Windows + WSL2 (Ubuntu)** (Building matching WSL2 kernel & headers so `ramscope.ko` loads cleanly — *First-Time Setup* + *Everyday Run*).
-- **Section 4:** Stopping Everything Safely & Common Troubleshooting Fixes.
+- **Section 3:** Stopping Everything Safely & Common Troubleshooting Fixes.
+
+> **Why Native Linux or a VirtualBox VM?**
+> Standard Ubuntu installations (both bare-metal and VirtualBox) ship with pre-built `linux-headers-$(uname -r)` packages, allowing `ramscope.ko` to compile and load in **2 seconds** without recompiling the Linux kernel.
 
 ---
 
@@ -34,8 +36,8 @@ Because RAMScope loads a custom **Linux Kernel Module (`ramscope.ko`)** into Ker
 ---
 
 ### B. What Must Be Turned **ON** / Granted
-1. **CPU Hardware Virtualization (`Intel VT-x` / `AMD-V` / `SVM`) → `ENABLED` in BIOS**
-   - Required only for **Scenario 2 (VirtualBox)** and **Scenario 3 (WSL2)**. Check in Windows *Task Manager → Performance → CPU → Virtualization: Enabled*.
+1. **CPU Hardware Virtualization (`Intel VT-x` / `AMD-V` / `SVM`) → `ENABLED` in BIOS (Scenario 2 Only)**
+   - Required to run a 64-bit Ubuntu VM inside VirtualBox on Windows. Check in Windows *Task Manager → Performance → CPU → Virtualization: Enabled*.
 2. **Linux `sudo` (Root / `CAP_SYS_ADMIN`) Permission → Required at Runtime**
    - **Why:** Linux restricts hardware memory interfaces to `root`:
      - `sudo insmod` / `sudo rmmod` is required to load/unload `ramscope.ko` into the kernel.
@@ -48,7 +50,7 @@ Because RAMScope loads a custom **Linux Kernel Module (`ramscope.ko`)** into Ker
      sudo apt update && sudo apt install -y virtualbox-guest-utils
      sudo usermod -aG vboxsf $USER
      ```
-     *(Log out and log back into Ubuntu — or reboot the VM once — after running this command).*
+     *(Reboot the VM — or log out and log back in — once after running this command).*
 
 ---
 
@@ -206,7 +208,7 @@ rsync -av \
   --exclude '__pycache__' \
   /media/sf_Ramscope/ ~/Ramscope/
 ```
-*(Alternative without Shared Folder: you can also clone directly inside the VM via `git clone -b allocation https://github.com/Sadab-Kibria/Ramscope.git ~/Ramscope`).*
+*(Alternative without Shared Folder: you can also clone directly inside the VM via `git clone https://github.com/Sadab-Kibria/Ramscope.git ~/Ramscope && cd ~/Ramscope && git checkout allocation`).*
 
 #### Step 4: Create a 1-Second Sync Helper Script (One-Time)
 Create `~/sync.sh` once so future edits on Windows copy over in under 1 second without touching `venv` or `node_modules`:
@@ -315,172 +317,9 @@ sudo insmod ramscope.ko
 
 ---
 
-## Scenario 3: Windows + WSL2 (Ubuntu) — With Custom Kernel Module (`ramscope.ko`)
+## 3. Stopping Safely & Troubleshooting Quick Reference
 
-> **Why WSL2 Needs One Extra First-Time Step:**
-> By default, Microsoft ships WSL2 with a prebuilt Linux kernel (`*-microsoft-standard-WSL2`) that does **not** include the full `/lib/modules/$(uname -r)/build` kernel build tree needed to compile `.ko` modules (`CONFIG_MODVERSIONS=y` requires matching kernel build symbols).
-> To make our mandatory **`ramscope.ko` kernel module** compile and load inside WSL2, you build Microsoft's matching WSL2 kernel once and point `.wslconfig` to it. After that one-time setup, WSL2 loads `ramscope.ko` cleanly — and you can open `http://localhost:3000` directly in your Windows browser!
-
-### Part 3A — First-Time Setup (Do This Only Once)
-
-#### Step 1: Install WSL2 Ubuntu on Windows (If Not Already Installed)
-In **Windows PowerShell (Run as Administrator)**:
-```powershell
-wsl --install -d Ubuntu-24.04
-```
-Restart Windows if prompted, then open the **Ubuntu** terminal and create your Linux username/password.
-
-#### Step 2: Install Build Tools, Kernel Build Dependencies & Node.js 20+ in WSL2
-Inside your **WSL2 Ubuntu** terminal:
-```bash
-sudo apt update
-sudo apt install -y git build-essential flex bison libssl-dev libelf-dev bc dwarves \
-  zstd xz-utils python3-venv python3-pip rsync curl
-
-# Ensure Node.js >= 20.9 is installed (required by Next.js 16)
-if ! command -v node >/dev/null || [ "$(node -v | cut -d. -f1 | tr -d 'v')" -lt 20 ]; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-  sudo apt install -y nodejs
-fi
-node -v && npm -v
-```
-
-#### Step 3: Build Matching WSL2 Kernel & Headers (One-Time, Takes ~5–10 Minutes)
-This prepares the exact kernel + `Module.symvers` so `ramscope.ko` compiles and loads with `insmod` inside WSL2:
-
-```bash
-# 1. Detect your running WSL2 kernel base version
-KVER=$(uname -r | cut -d- -f1)
-echo "WSL2 kernel base version: $KVER"
-
-# 2. Clone the matching Microsoft WSL2 kernel source
-git clone --depth 1 --branch "linux-msft-wsl-${KVER}" \
-  https://github.com/microsoft/WSL2-Linux-Kernel.git ~/WSL2-Linux-Kernel || \
-git clone --depth 1 https://github.com/microsoft/WSL2-Linux-Kernel.git ~/WSL2-Linux-Kernel
-
-# 3. Copy WSL2's active kernel config and build the kernel + module build tree
-cd ~/WSL2-Linux-Kernel
-zcat /proc/config.gz > .config
-make olddefconfig
-make -j$(nproc)
-sudo make modules_install
-
-# 4. Copy the built kernel image to C:\Users\<WindowsUser>\wsl-kernel\bzImage
-WIN_USER=$(cmd.exe /c "echo %USERNAME%" 2>/dev/null | tr -d '\r')
-mkdir -p "/mnt/c/Users/$WIN_USER/wsl-kernel"
-cp arch/x86/boot/bzImage "/mnt/c/Users/$WIN_USER/wsl-kernel/bzImage"
-```
-
-Now configure Windows WSL2 to boot that exact kernel — run this in **Windows PowerShell** *(uses `-Encoding Ascii` so no UTF-8 BOM breaks `.wslconfig`)*:
-```powershell
-@"
-[wsl2]
-kernel=C:\\Users\\$env:USERNAME\\wsl-kernel\\bzImage
-"@ | Set-Content -Path "$env:USERPROFILE\.wslconfig" -Encoding Ascii
-
-wsl --shutdown
-```
-Re-open your **WSL2 Ubuntu** terminal and link the build directory once:
-```bash
-sudo mkdir -p "/lib/modules/$(uname -r)"
-sudo ln -sfn "$HOME/WSL2-Linux-Kernel" "/lib/modules/$(uname -r)/build"
-```
-
-#### Step 4: Get the Project Inside WSL2 (`~/Ramscope`)
-Choose **Option A (GitHub clone — works on any PC)** or **Option B (Copy from local Windows folder)**:
-
-- **Option A — Clone from GitHub (Recommended):**
-  ```bash
-  git clone -b allocation https://github.com/Sadab-Kibria/Ramscope.git ~/Ramscope
-  ```
-- **Option B — Copy from a local Windows drive (replace `/mnt/d/...` with your folder path):**
-  ```bash
-  mkdir -p ~/Ramscope
-  rsync -av \
-    --exclude 'venv' --exclude '.venv' --exclude 'node_modules' --exclude '.next' --exclude '__pycache__' \
-    /mnt/d/1_3_2_projects/3200/Ramscope/ ~/Ramscope/
-  ```
-
-#### Step 5: Compile & Load `ramscope.ko` Inside WSL2
-```bash
-cd ~/Ramscope/kernel
-make clean
-make
-make test
-
-sudo rmmod ramscope 2>/dev/null || true
-sudo insmod ramscope.ko
-
-ls -l /dev/ramscope
-sudo ./test_ioctl
-cat /dev/ramscope
-```
-
-#### Step 6: Install Backend & Frontend Packages in WSL2 (One-Time)
-```bash
-# Backend venv
-cd ~/Ramscope/backend
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-deactivate
-
-# Frontend node_modules
-cd ~/Ramscope
-npm install
-```
-
-#### Step 7: Start Backend & Frontend (2 WSL2 Ubuntu Terminals)
-- **WSL2 Ubuntu Terminal 1 (Backend — must use `sudo`):**
-  ```bash
-  cd ~/Ramscope/backend
-  sudo "$HOME/Ramscope/backend/venv/bin/python" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-  ```
-- **WSL2 Ubuntu Terminal 2 (Frontend):**
-  ```bash
-  cd ~/Ramscope
-  npm run dev
-  ```
-- Open **`http://localhost:3000`** right in your **Windows browser** (Chrome / Edge) — WSL2 automatically forwards ports `8000` and `3000` to Windows!
-
----
-
-### Part 3B — Running Again Next Time in WSL2 & Fast Code Updates
-
-Your custom WSL2 kernel, `~/Ramscope/backend/venv`, `~/Ramscope/node_modules`, and `ramscope.ko` remain ready permanently.
-
-#### 1. Everyday Start (After Restarting Windows or `wsl --shutdown`)
-Open **WSL2 Ubuntu**:
-```bash
-# 1. Load kernel module
-sudo insmod ~/Ramscope/kernel/ramscope.ko
-ls -l /dev/ramscope
-
-# 2. WSL2 Ubuntu Terminal 1 — Backend
-cd ~/Ramscope/backend
-sudo "$HOME/Ramscope/backend/venv/bin/python" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-
-# 3. WSL2 Ubuntu Terminal 2 — Frontend
-cd ~/Ramscope
-npm run dev
-```
-
-#### 2. Fast Update Without Re-Downloading Packages
-- **If cloned via Git:** `cd ~/Ramscope && git pull origin allocation`
-- **If syncing from a Windows folder (`/mnt/d/...`):**
-  ```bash
-  rsync -av \
-    --exclude 'venv' --exclude '.venv' --exclude 'node_modules' --exclude '.next' --exclude '__pycache__' \
-    --exclude 'kernel/*.o' --exclude 'kernel/*.ko' --exclude 'kernel/*.mod*' --exclude 'kernel/test_ioctl' \
-    /mnt/d/1_3_2_projects/3200/Ramscope/ ~/Ramscope/
-  ```
-*(If `kernel/` files changed, also run `cd ~/Ramscope/kernel && make && sudo rmmod ramscope 2>/dev/null; sudo insmod ramscope.ko`).*
-
----
-
-## 4. Stopping Safely & Troubleshooting Quick Reference
-
-### Clean Shutdown (All Scenarios)
+### Clean Shutdown (Both Scenarios)
 1. Press `Ctrl + C` in the Frontend terminal and Backend terminal.
 2. Unload the kernel module (automatically returns 100% of any reserved RAM back to Linux):
    ```bash

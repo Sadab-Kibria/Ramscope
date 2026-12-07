@@ -116,7 +116,7 @@ export const ReservationPanel: React.FC<ReservationPanelProps> = ({
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               Physical RAM Allocation & Reservation
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                Step 6
+                Kernel Lock
               </span>
             </h3>
             <p className="text-[11px] text-slate-500">

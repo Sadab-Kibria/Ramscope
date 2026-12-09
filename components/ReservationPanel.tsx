@@ -31,6 +31,7 @@ const PRESET_SIZES = [
   { label: "64 MB", mb: 64 },
   { label: "128 MB", mb: 128 },
   { label: "256 MB", mb: 256 },
+  { label: "512 MB", mb: 512 },
 ];
 
 export const ReservationPanel: React.FC<ReservationPanelProps> = ({
@@ -237,8 +238,9 @@ export const ReservationPanel: React.FC<ReservationPanelProps> = ({
                 ))}
               </div>
             </div>
-
+            
             {/* Running Process auto-pickers */}
+            {/*
             {processes.length > 0 && (
               <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
                 <span className="text-[11px] text-slate-500 font-medium">Quick App:</span>
@@ -257,6 +259,7 @@ export const ReservationPanel: React.FC<ReservationPanelProps> = ({
                 </div>
               </div>
             )}
+            */}
           </div>
         </form>
 
